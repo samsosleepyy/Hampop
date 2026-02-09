@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PopHamster</title>
+    <!-- ใช้ Tailwind CSS สำหรับจัดสไตล์อย่างรวดเร็ว -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #bfaea4; /* สีพื้นหลังโทนแฮมสเตอร์ */
+            user-select: none; /* ป้องกันการลากคลุมดำเวลาคลิกรัวๆ */
+            -webkit-user-select: none;
+            touch-action: manipulation; /* ปรับปรุงการตอบสนองบนมือถือ */
+            overflow: hidden; /* ซ่อน Scrollbar */
+        }
+        
+        .hamster-img {
+            cursor: pointer;
+            transition: transform 0.05s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .hamster-img:active {
+            transform: scale(0.98);
+        }
+
+        /* เอฟเฟกต์ตัวเลขเด้ง */
+        @keyframes pop-text {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        .score-pop {
+            animation: pop-text 0.1s ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col items-center justify-center font-sans">
+
+    <!-- ส่วนแสดงชื่อและคะแนน -->
+    <div class="text-center mb-8 z-10">
+        <h1 class="text-4xl md:text-6xl font-bold text-white drop-shadow-md mb-2">POPHAMSTER</h1>
+        <div id="score" class="text-6xl md:text-8xl font-black text-yellow-300 drop-shadow-[0_5px_5px_rgba(0,0,0,0.5)]">0</div>
+    </div>
+
+    <!-- ส่วนรูปภาพแฮมสเตอร์ -->
+    <div class="relative w-full max-w-lg flex justify-center items-end">
+        <!-- 
+           ระบบจะดึงไฟล์ ham.png และ hampop.png จากโฟลเดอร์เดียวกัน
+           onerror="this.src=..." คือโค้ดสำรองกรณีไม่เจอไฟล์รูป (เพื่อให้เห็นตัวอย่างในหน้า Preview ได้)
+        -->
+        <img id="hamster" 
+             src="ham.png" 
+             alt="Hamster" 
+             class="hamster-img w-80 md:w-96 object-contain"
+             draggable="false"
+             onerror="useFallbackImages()"
+        >
+    </div>
+
+    <!-- คำอธิบายเพิ่มเติมด้านล่าง -->
+    <div class="absolute bottom-4 text-white/70 text-sm">
+        คลิกหรือแตะเพื่อเก็บแต้ม!
+    </div>
+
+    <script>
+        // --- การตั้งค่าตัวแปร ---
+        const hamsterImg = document.getElementById('hamster');
+        const scoreDisplay = document.getElementById('score');
+        
+        // รูปภาพ
+        const imgOpen = 'hampop.png';
+        const imgClose = 'ham.png';
+
+        // โหลดคะแนนเก่าจากเครื่อง (ถ้ามี)
+        let score = parseInt(localStorage.getItem('popHamsterScore')) || 0;
+        scoreDisplay.innerText = score.toLocaleString();
+
+        // --- ระบบเสียง (สร้างเสียง Pop แบบสังเคราะห์ ไม่ต้องใช้ไฟล์ mp3) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playPopSound() {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.1);
+
+            gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.1);
+        }
+
+        // --- ฟังก์ชันหลัก ---
+        function pop() {
+            // เพิ่มคะแนน
+            score++;
+            scoreDisplay.innerText = score.toLocaleString();
+            scoreDisplay.classList.remove('score-pop');
+            void scoreDisplay.offsetWidth; // Trigger reflow เพื่อให้ animation เล่นซ้ำได้
+            scoreDisplay.classList.add('score-pop');
+
+            // เปลี่ยนรูปเป็นอ้าปาก
+            hamsterImg.src = imgOpen;
+            
+            // เล่นเสียง
+            playPopSound();
+
+            // บันทึกคะแนนลงเครื่อง
+            localStorage.setItem('popHamsterScore', score);
+        }
+
+        function unpop() {
+            // เปลี่ยนรูปกลับเป็นปกติ
+            hamsterImg.src = imgClose;
+        }
+
+        // --- Event Listeners (รองรับทั้งเมาส์และนิ้วสัมผัส) ---
+        
+        // สำหรับ Mouse (คอมพิวเตอร์)
+        hamsterImg.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            pop();
+        });
+        
+        document.addEventListener('mouseup', () => {
+            unpop();
+        });
+
+        // สำหรับ Touch (มือถือ/แท็บเล็ต)
+        hamsterImg.addEventListener('touchstart', (e) => {
+            e.preventDefault(); // ป้องกันการ Zoom หรือ Scroll
+            pop();
+        });
+
+        document.addEventListener('touchend', () => {
+            unpop();
+        });
+
+        // รองรับการกดปุ่มบนคีย์บอร์ด (เผื่อคนอยากรัวปุ่ม)
+        document.addEventListener('keydown', (e) => {
+            if (e.repeat) return; // ป้องกันการกดค้างแล้วรัว
+            pop();
+        });
+
+        document.addEventListener('keyup', () => {
+            unpop();
+        });
+
+        // --- ฟังก์ชันสำรองกรณีไม่มีไฟล์รูป (สำหรับดู Preview) ---
+        // คุณไม่ต้องสนใจส่วนนี้ถ้าคุณมีไฟล์ ham.png และ hampop.png อยู่แล้ว
+        function useFallbackImages() {
+            console.warn('ไม่พบไฟล์รูปภาพ ใช้รูปตัวอย่างแทน');
+            // ใช้ URL รูปภาพออนไลน์ชั่วคราวเพื่อให้เห็นภาพ
+            const fallbackIdle = 'https://em-content.zobj.net/source/microsoft-teams/337/hamster_1f439.png';
+            const fallbackPop = 'https://em-content.zobj.net/source/microsoft-teams/337/hamster-face_1f439.png'; // สมมติว่าเป็นรูป Pop
+            
+            // Override ตัวแปร src เพื่อใช้รูปออนไลน์ในโค้ด logic
+            hamsterImg.src = fallbackIdle;
+            
+            // แก้ไข logic pop/unpop ให้ใช้รูป fallback
+            hamsterImg.addEventListener('mousedown', () => hamsterImg.src = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f631.png'); // รูปตกใจ
+            document.addEventListener('mouseup', () => hamsterImg.src = fallbackIdle);
+            
+            hamsterImg.addEventListener('touchstart', () => hamsterImg.src = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f631.png');
+            document.addEventListener('touchend', () => hamsterImg.src = fallbackIdle);
+        }
+
+    </script>
+</body>
+</html>
